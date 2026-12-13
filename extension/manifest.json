@@ -1,0 +1,20 @@
+{
+  "manifest_version": 3,
+  "name": "YT Connect",
+  "description": "Control YouTube playback on this browser from another device over Wi-Fi.",
+  "version": "0.1.0",
+  "minimum_chrome_version": "120",
+  "permissions": ["storage", "alarms"],
+  "host_permissions": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"],
+  "background": { "service_worker": "background.js" },
+  "action": { "default_popup": "popup.html" },
+  "icons": { "16": "icons/icon-16.png", "48": "icons/icon-48.png", "128": "icons/icon-128.png" },
+  "content_scripts": [
+    {
+      "matches": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
+      "js": ["adapters/shared.js", "adapters/youtube.js", "adapters/youtube-music.js", "content.js"],
+      "run_at": "document_idle"
+    }
+  ]
+}

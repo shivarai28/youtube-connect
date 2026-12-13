@@ -1,0 +1,21 @@
+:root { color-scheme: dark; font: 14px system-ui, sans-serif; background: #15131d; color: #f6f3ff; }
+body { width: 300px; margin: 0; padding: 19px; }
+header { display: flex; align-items: center; gap: 11px; margin-bottom: 17px; }
+header p, h1 { margin: 0; }
+h1 { font-size: 17px; }
+header p { margin-top: 2px; font-size: 12px; color: #aca5bd; }
+.status { display: flex; align-items: center; gap: 8px; padding: 9px 11px; border: 1px solid #352d45; border-radius: 8px; color: #d1c8e3; }
+#dot { width: 8px; height: 8px; border-radius: 50%; background: #9b93ae; }
+#dot[data-state=connected] { background: #89e0b6; }
+#dot[data-state=connecting], #dot[data-state=reconnecting] { background: #e3bc7c; }
+form { margin-top: 16px; }
+label { display: block; font-size: 12px; font-weight: 650; margin: 12px 0 5px; }
+input, button { font: inherit; box-sizing: border-box; width: 100%; border: 1px solid #3b334c; border-radius: 8px; padding: 10px; }
+input { background: #1d1928; color: #f6f3ff; }
+input::placeholder { color: #9b93ae; }
+input:disabled { opacity: .65; }
+:focus-visible { outline: 2px solid #c9afff; outline-offset: 2px; }
+button { background: #c7abff; color: #211638; font-weight: 750; margin-top: 15px; cursor: pointer; }
+button:disabled { opacity: .6; cursor: wait; }
+#disconnect { background: #241e32; color: #f6f3ff; }
+#error { color: #ffb2c2; font-size: 12px; }
