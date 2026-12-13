@@ -107,10 +107,23 @@ export function useController() {
     }
   }
 
+  async function searchRequest(event, fields) {
+    const socket = connection.current;
+    if (!socket?.connected || !selectedId) throw new Error('Select a connected desktop first.');
+    let reply;
+    try {
+      reply = await socket.timeout(event === 'search:query' ? 20_000 : 6500).emitWithAck(event, { ...fields, deviceId: selectedId });
+    } catch {
+      throw new Error('The connection dropped or the desktop timed out. Try again.');
+    }
+    if (!reply?.ok) throw new Error(reply?.error || 'The desktop could not complete the request.');
+    return reply;
+  }
+
   const selected = devices.find(({ id }) => id === selectedId);
   return {
     paired: Boolean(token), status, devices, selected, media: states[selectedId],
     commandNotice: commandNotice?.deviceId === selectedId ? commandNotice : null,
-    pairing, pairError, pair, disconnect, select, command,
+    pairing, pairError, pair, disconnect, select, command, searchRequest,
   };
 }

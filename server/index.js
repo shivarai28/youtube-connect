@@ -6,7 +6,7 @@ import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
-import { parseCommand, parsePlayback, platformName } from './protocol.js';
+import { parseCommand, parsePlayback, parseSearch, parseSearchResults, platformName } from './protocol.js';
 
 const roles = ['device', 'controller'];
 const fail = (code, error) => ({ ok: false, code, error });
@@ -162,6 +162,7 @@ export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {},
   io.on('connection', (socket) => {
     const { id, role } = socket.data.session;
     const allowCommand = rateLimit(30, 10_000);
+    const allowSearch = rateLimit(8, 30_000);
     const allowState = rateLimit(150, 10_000);
     const allowOther = rateLimit(30, 10_000);
     const pending = new Set();
@@ -193,7 +194,10 @@ export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {},
       const name = typeof payload?.name === 'string' ? payload.name.trim() : '';
       if (!name || name.length > 60) return reply(fail('INVALID_INPUT', 'Enter a device name of up to 60 characters.'));
       const existing = devices.get(id);
-      const device = { id, name, socket, platform: existing?.platform ?? null, state: existing?.state ?? null };
+      const device = {
+        id, name, socket, platform: existing?.platform ?? null, state: existing?.state ?? null,
+        searchVersion: payload.searchVersion === 2 ? 2 : 0,
+      };
       devices.set(id, device);
       if (existing?.socket !== socket) existing?.socket?.disconnect(true);
       reply({ ...ok, deviceId: id });
@@ -260,6 +264,36 @@ export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {},
         pending.delete(command.requestId);
       }
     });
+
+    function routeSearch(event, opening) {
+      socket.on(event, async (payload, reply) => {
+        if (typeof reply !== 'function') return;
+        if (role !== 'controller') return reply(fail('FORBIDDEN', 'Use a controller session to search.'));
+        if (!allowSearch()) return reply(fail('RATE_LIMIT', 'Too many search requests. Try again shortly.'));
+        const request = parseSearch(payload, opening);
+        if (!request) return reply(fail('INVALID_SEARCH', 'Enter a search or choose a valid result.'));
+        const device = devices.get(request.deviceId);
+        if (!device?.socket) return reply(fail('OFFLINE', 'This device is offline.'));
+        if (!device.searchVersion) {
+          return reply(fail('UPDATE_EXTENSION', 'Reload YT Connect in chrome://extensions on the desktop to use Search.'));
+        }
+        try {
+          const result = await device.socket.timeout(opening ? 4500 : 18_000).emitWithAck(event, request);
+          if (result?.ok !== true) {
+            const error = typeof result?.error === 'string' ? result.error.slice(0, 200) : 'The desktop could not complete the request.';
+            return reply(fail('DEVICE_ERROR', error));
+          }
+          if (opening) return reply(ok);
+          const results = parseSearchResults(result.results);
+          return reply(results ? { ...ok, results } : fail('DEVICE_ERROR', 'The desktop returned invalid search results.'));
+        } catch {
+          return reply(fail('TIMEOUT', 'The desktop did not respond. Check its connection and extension version.'));
+        }
+      });
+    }
+
+    routeSearch('search:query', false);
+    routeSearch('search:open', true);
 
     // Give a newly connected device time to register before closing an idle socket.
     if (role === 'device') {

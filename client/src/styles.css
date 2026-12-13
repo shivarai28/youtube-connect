@@ -168,3 +168,33 @@ button:disabled, input:disabled { cursor: default; }
 @media (prefers-reduced-motion: reduce) {
   .spin { animation: none; }
 }
+
+.search-panel { margin-bottom: 13px; }
+.search-panel summary { display: flex; align-items: center; gap: 9px; padding: 13px 16px; cursor: pointer; list-style: none; font-weight: 680; font-size: 14px; }
+.search-panel summary::-webkit-details-marker { display: none; }
+.search-panel summary svg { color: var(--purple); }
+.search-panel summary svg:last-child { margin-left: auto; }
+.search-panel[open] summary svg:last-child { transform: rotate(180deg); }
+.search-inner { padding: 0 16px 15px; }
+.search-inner form { display: grid; grid-template-columns: minmax(0, 1fr) auto auto; gap: 8px; }
+.search-inner input, .search-inner select { width: 100%; min-width: 0; border: 1px solid #453a55; border-radius: 9px; padding: 8px 10px; font-size: 13px; background: #14111d; color: var(--bright); }
+.search-inner input::placeholder { color: var(--muted); }
+.search-inner input:disabled, .search-inner select:disabled { opacity: .6; }
+.search-submit { display: flex; align-items: center; justify-content: center; gap: 6px; min-height: 39px; border-radius: 9px; padding: 8px 13px; background: var(--purple); color: #25173e; font-size: 13px; font-weight: 740; }
+.search-submit:hover:not(:disabled) { background: #decaff; }
+.search-submit:disabled { background: #392d4c; color: #ccbbdf; }
+.search-message { margin: 9px 0 0; color: var(--muted); font-size: 13px; overflow-wrap: anywhere; }
+.search-message:first-child { margin-bottom: 8px; }
+.search-results ul { display: grid; gap: 6px; margin-top: 8px; }
+.search-result { display: flex; align-items: center; justify-content: space-between; gap: 10px; width: 100%; padding: 9px 11px; border: 1px solid #3a3147; border-radius: 9px; background: #221d2e; color: var(--bright); text-align: left; }
+.search-result:hover:not(:disabled) { border-color: #9979c9; background: #322541; }
+.search-result:disabled { opacity: .7; }
+.search-result span { min-width: 0; overflow-wrap: anywhere; }
+.search-result strong, .search-result small { display: block; }
+.search-result strong { font-size: 13px; }
+.search-result small { margin-top: 2px; color: var(--muted); font-size: 12px; }
+.search-result svg { flex-shrink: 0; color: var(--purple); }
+@media (max-width: 600px) {
+  .search-inner form { grid-template-columns: minmax(0, 1fr) auto; }
+  .search-inner input { grid-column: 1 / -1; font-size: 16px; }
+}

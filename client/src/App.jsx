@@ -1,6 +1,7 @@
 import { Radio } from 'lucide-react';
 import Devices from './components/Devices.jsx';
 import Playback from './components/Playback.jsx';
+import SearchPanel from './components/SearchPanel.jsx';
 import { useController } from './hooks/useController.js';
 
 const statusLabels = {
@@ -12,6 +13,7 @@ const statusLabels = {
 
 export default function App() {
   const controller = useController();
+  const deviceKey = controller.selected?.id || 'none';
   return <>
     <header className="site-header">
       <div className="shell header-inner">
@@ -27,7 +29,8 @@ export default function App() {
     <main className="shell dashboard" data-needs-setup={!controller.paired || !controller.devices.length}>
       <div className="player-section">
         <div className="section-heading"><h1>Now playing</h1></div>
-        <Playback key={controller.selected?.id || 'none'} {...controller} />
+        {controller.paired && <SearchPanel key={'search:' + deviceKey} {...controller} />}
+        <Playback key={'playback:' + deviceKey} {...controller} />
       </div>
       <Devices {...controller} />
     </main>

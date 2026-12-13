@@ -1,9 +1,10 @@
-importScripts('vendor/socket.io.min.js', 'settings.js', 'device.js');
+importScripts('vendor/socket.io.min.js', 'settings.js', 'device.js', 'search.js');
 
 const ALARM = 'yt-connect-reconnect';
 const YOUTUBE_TABS = ['https://www.youtube.com/*', 'https://music.youtube.com/*'];
 const tabs = new Map();
 const { chooseTab } = globalThis.YTConnectDevice;
+const browserSearch = globalThis.YTConnectSearch;
 const { serverUrl, permission } = globalThis.YTConnectSettings;
 let activity = 0;
 let socket;
@@ -71,7 +72,9 @@ async function openSocket() {
 
   current.on('connect', async () => {
     try {
-      const result = await current.timeout(4000).emitWithAck('device:register', { name: settings.name });
+      const result = await current.timeout(4000).emitWithAck('device:register', {
+        name: settings.name, searchVersion: 2,
+      });
       if (socket !== current || !current.connected) return;
       if (!result?.ok) throw new Error(result?.error || 'Could not register this device.');
       registered = true;
@@ -132,6 +135,22 @@ async function openSocket() {
       reply({ ok: false, error: 'The YouTube tab changed. Try again once it loads.' });
     }
   });
+  current.on('search:query', async (request, reply) => {
+    try {
+      reply({ ok: true, results: await browserSearch.query(request) });
+    } catch (error) {
+      reply({ ok: false, error: error.message });
+    }
+  });
+
+  current.on('search:open', async (request, reply) => {
+    try {
+      await browserSearch.open(request, chooseTab(tabs)?.id);
+      reply({ ok: true });
+    } catch (error) {
+      reply({ ok: false, error: error.message });
+    }
+  });
   current.connect();
 }
 
@@ -189,6 +208,7 @@ chrome.runtime.onMessage.addListener((message, sender, reply) => {
       : sender.url?.startsWith('https://www.youtube.com/') ? 'youtube' : null;
     if (!platform) return false;
     const id = sender.tab.id;
+    if (browserSearch.ownsTab(id)) return false;
     const previous = tabs.get(id);
     tabs.set(id, {
       id,

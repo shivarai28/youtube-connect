@@ -10,7 +10,7 @@
     "start": "npm start -w server",
     "build": "npm run build -w client && npm run build:extension",
     "build:extension": "node scripts/bundle-extension.js",
-    "test": "node --test server/*.test.js extension/*.test.js"
+    "test": "node --test server/*.test.js extension/*.test.js client/src/services/*.test.js"
   },
   "devDependencies": {
     "concurrently": "^9.2.0",

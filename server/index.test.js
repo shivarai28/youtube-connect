@@ -80,10 +80,38 @@ test('pairing, authorized routing, device lists and reconnection', async (t) => 
   assert.equal((await emit(controller, 'device:register', { name: 'Pretender' })).code, 'FORBIDDEN');
   const { deviceId } = await emit(device, 'device:register', { name: 'Laptop' });
   const twoDevices = waitFor(controller, 'device:list', (list) => list.length === 2);
-  const secondDevice = await emit(second, 'device:register', { name: 'Desktop' });
+  const secondDevice = await emit(second, 'device:register', { name: 'Desktop', searchVersion: 2 });
   assert.notEqual(secondDevice.deviceId, deviceId);
   assert.deepEqual((await twoDevices).map(({ name, online }) => [name, online]), [['Laptop', true], ['Desktop', true]]);
   assert.equal((await emit(device, 'device:heartbeat')).ok, true);
+
+  const query = { deviceId: secondDevice.deviceId, platform: 'youtube-music', query: '  test song ' };
+  assert.equal((await emit(device, 'search:query', query)).code, 'FORBIDDEN');
+  assert.equal((await emit(controller, 'search:query', { ...query, deviceId })).code, 'UPDATE_EXTENSION');
+  assert.equal((await emit(controller, 'search:query', { ...query, platform: 'example.com' })).code, 'INVALID_SEARCH');
+  assert.equal((await emit(controller, 'search:query', { ...query, query: ' '.repeat(5) })).code, 'INVALID_SEARCH');
+  second.once('search:query', (request, reply) => {
+    assert.deepEqual(request, { ...query, query: 'test song' });
+    reply({
+      ok: true,
+      results: [
+        { videoId: 'abcdefghijk', title: ' Test song ', artist: ' Test artist ', url: 'https://example.com' },
+        { videoId: 'abcdefghijk', title: 'Duplicate' },
+        { videoId: 'https://example.com', title: 'Invalid' },
+      ],
+    });
+  });
+  assert.deepEqual((await emit(controller, 'search:query', query)).results, [
+    { videoId: 'abcdefghijk', title: 'Test song', artist: 'Test artist' },
+  ]);
+
+  const open = { deviceId: secondDevice.deviceId, platform: 'youtube-music', videoId: 'abcdefghijk' };
+  assert.equal((await emit(controller, 'search:open', { ...open, videoId: 'https://example.com' })).code, 'INVALID_SEARCH');
+  second.once('search:open', (request, reply) => {
+    assert.deepEqual(request, open);
+    reply({ ok: true });
+  });
+  assert.deepEqual(await emit(controller, 'search:open', open), { ok: true });
 
   const playback = {
     title: 'Example video', artist: 'Example channel', platform: 'youtube',
@@ -119,6 +147,7 @@ test('pairing, authorized routing, device lists and reconnection', async (t) => 
   const offline = waitFor(controller, 'device:list', (list) => list.some((item) => item.id === deviceId && !item.online));
   device.disconnect();
   await offline;
+  assert.equal((await emit(controller, 'search:query', { ...query, deviceId })).code, 'OFFLINE');
   assert.equal((await emit(controller, 'playback:command', message('PAUSE'))).code, 'OFFLINE');
 
   const online = waitFor(controller, 'device:list', (list) => list.some((item) => item.id === deviceId && item.online));

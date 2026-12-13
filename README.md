@@ -48,6 +48,18 @@ If the phone cannot reach the server, try `http://<laptop-ip>:3000/health`. Chec
 - Previous and Next use the site's own available controls. For example, Previous can be unavailable on a standalone YouTube video. Seeking is available when the media exposes a finite duration and a seekable range. Controls can become temporarily unavailable while the player is reloading or the site is showing an ad.
 - A device reconnects with its existing ID after a temporary connection loss. The extension popup's **Disconnect** stops its connection and retains the credential for **Connect**. The controller's **Disconnect controller** removes the controller credential from that browser.
 
+## Search from your phone
+
+With a desktop selected, open **Search** above the player, choose YouTube or YouTube Music, and enter a video, song, artist, or channel name. Search reads playable results from a temporary background tab in the paired browser. Tap a result to open it in the current playback tab, or a new tab if there is no active YouTube tab. If the browser blocks autoplay, start the result on the desktop. [Chrome autoplay policy](https://www.chromium.org/audio-video/autoplay/)
+
+Search uses the selected browser's access to YouTube, and YouTube can record the query according to that profile's search history settings. If a site returns an error, search in YouTube on your phone, use **Share → Copy link**, and paste the link into the Search field. Choose **Open link** to send the video to the desktop.
+
+After updating, restart the server, reload the extension from `chrome://extensions`, and refresh open player tabs. Restarting the server clears the active pairing sessions, so use fresh codes to pair the extension and controller again.
+
+## Control a desktop from another city
+
+The default Wi-Fi address, such as `192.168.1.23`, only works on the home network. For remote access, put the desktop and phone on the same private VPN, such as a Tailscale tailnet, and open `http://<desktop-vpn-ip>:3000` on the phone. The desktop must stay awake with the YT Connect server and Chrome running. The extension on that desktop can keep using `http://localhost:3000`. Pair the phone before leaving, since the first connection from the VPN address needs a controller code from the server terminal. Keep port 3000 private. [Connecting to devices with Tailscale](https://tailscale.com/docs/how-to/connect-to-devices)
+
 ## Local security
 
 Keep this server on a trusted Wi-Fi network. Pairing protects access to the device list, playback state, and commands. The server rate-limits attempts, validates commands and values, and issues separate random credentials for playback devices and controllers.
@@ -71,4 +83,5 @@ The automated tests cover one-time pairing, role authorization, command validati
 
 - The production build and automated tests passed. Both startup commands served the controller, paired a session, and accepted a WebSocket connection. The development command also generated fresh codes from terminal input.
 - An isolated Chromium run exercised two unpacked playback profiles and a touch-enabled, phone-sized controller over local HTTP. It verified device selection, remote controls, desktop media events, video element replacement, and reconnection after a forced connection drop. For automation, the test pre-granted access to its temporary server and used representative YouTube and YouTube Music pages around a real browser video element.
-- Both live YouTube sites returned HTTP 429 to the isolated browser during testing. Live playback, the browser's permission dialog, and a physical Android phone remain to be verified. Availability of metadata and site-specific controls can vary with the player layout.
+- Search tests verified authorized requests, result validation, empty results, and opening a result on the chosen desktop. Chromium verified both search platforms with local fixtures and received eight results from a live YouTube search through the controller. Live YouTube Music returned a browser compatibility page in isolated Chromium, so its live results remain unverified.
+- The live sites returned HTTP 429 during the initial playback checks. Live playback, the browser's permission dialog, and a physical Android phone remain to be verified. Availability of metadata and site-specific controls can vary with the player layout.
