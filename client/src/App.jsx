@@ -11,8 +11,8 @@ const statusLabels = {
   reconnecting: 'Reconnecting',
 };
 
-export default function App() {
-  const controller = useController();
+export default function App({ pairingCode }) {
+  const controller = useController(pairingCode);
   const deviceKey = controller.selected?.id || 'none';
   return <>
     <header className="site-header">

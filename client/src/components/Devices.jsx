@@ -1,5 +1,5 @@
 import { useState } from 'react';
-import { ArrowRight, Check, CircleAlert, Laptop, LoaderCircle, Plug, Unplug } from 'lucide-react';
+import { ArrowRight, Check, CircleAlert, Laptop, LoaderCircle, QrCode, RotateCw, Unplug } from 'lucide-react';
 import { platformText } from './Playback.jsx';
 
 function PairForm({ pair, pairing, pairError }) {
@@ -8,9 +8,9 @@ function PairForm({ pair, pairing, pairError }) {
     event.preventDefault();
     if (code.length === 6 && !pairing) pair(code);
   }}>
-    <div className="device-empty-icon"><Plug size={23} aria-hidden="true" /></div>
+    <div className="device-empty-icon"><QrCode size={23} aria-hidden="true" /></div>
     <h3>Pair this controller</h3>
-    <p className="side-description">Enter the web controller code shown in the server terminal.</p>
+    <p className="side-description">Scan the QR code in the server terminal to pair automatically, or enter the manual code below.</p>
     <label htmlFor="pairing-code">Pairing code</label>
     <input id="pairing-code" type="text" inputMode="numeric" autoComplete="one-time-code"
       pattern="[0-9]{6}" maxLength={6} placeholder="000000" value={code} disabled={pairing}
@@ -62,6 +62,9 @@ export default function Devices(props) {
     <section className="panel devices" aria-label="Devices and pairing">
       {props.paired ? <>
         <DeviceList {...props} />
+        {props.status === 'reconnecting' && <button className="disconnect-button" type="button" onClick={props.reconnect}>
+          <RotateCw size={15} /> Reconnect
+        </button>}
         <button className="disconnect-button" type="button" onClick={props.disconnect}>
           <Unplug size={15} /> Disconnect controller
         </button>

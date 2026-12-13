@@ -1,11 +1,38 @@
 import { io } from 'socket.io-client';
 
 const tokenKey = 'yt-connect:controller';
+const deviceKey = 'yt-connect:remembered-device';
+
+export function takePairingCode({ location, history } = window) {
+  if (!location.hash.startsWith('#pair=')) return '';
+  const code = /^#pair=(\d{6})$/.exec(location.hash)?.[1] || '';
+  history.replaceState(history.state, '', location.pathname + location.search);
+  return code;
+}
 
 export const savedToken = () => localStorage.getItem(tokenKey) || '';
 export function rememberToken(token) {
   if (token) localStorage.setItem(tokenKey, token);
   else localStorage.removeItem(tokenKey);
+}
+
+export function savedDevice() {
+  try {
+    const device = JSON.parse(localStorage.getItem(deviceKey));
+    if (typeof device?.id === 'string' && typeof device.name === 'string') return device;
+  } catch {
+    return null;
+  }
+  return null;
+}
+
+export function rememberDevice(device) {
+  if (device) {
+    const { id, name, platform } = device;
+    localStorage.setItem(deviceKey, JSON.stringify({ id, name, platform }));
+  } else {
+    localStorage.removeItem(deviceKey);
+  }
 }
 
 export function newSocket(token) {

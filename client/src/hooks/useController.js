@@ -1,16 +1,20 @@
-import { useEffect, useRef, useState } from 'react';
-import { createRequestId, newSocket, pairController, rememberToken, savedToken } from '../services/connect.js';
+import { useCallback, useEffect, useRef, useState } from 'react';
+import {
+  createRequestId, newSocket, pairController, rememberDevice, rememberToken, savedDevice, savedToken, takePairingCode,
+} from '../services/connect.js';
 
-export function useController() {
-  const [token, setToken] = useState(savedToken);
-  const [status, setStatus] = useState(token ? 'connecting' : 'disconnected');
+export function useController(pairingCode) {
+  const initialCode = useRef(pairingCode);
+  const [token, setToken] = useState(() => pairingCode ? '' : savedToken());
+  const [status, setStatus] = useState(token || pairingCode ? 'connecting' : 'disconnected');
   const [devices, setDevices] = useState([]);
   const [states, setStates] = useState({});
-  const [selectedId, setSelectedId] = useState(null);
-  const [pairing, setPairing] = useState(false);
+  const [remembered, setRemembered] = useState(savedDevice);
+  const [pairing, setPairing] = useState(Boolean(pairingCode));
   const [pairError, setPairError] = useState('');
   const [commandNotice, setCommandNotice] = useState(null);
   const connection = useRef(null);
+  const pairingInFlight = useRef(false);
 
   function disconnect() {
     rememberToken('');
@@ -18,7 +22,8 @@ export function useController() {
     setStatus('disconnected');
     setDevices([]);
     setStates({});
-    setSelectedId(null);
+    rememberDevice(null);
+    setRemembered(null);
     setCommandNotice(null);
     setPairError('');
   }
@@ -39,17 +44,12 @@ export function useController() {
     socket.on('connect_error', (error) => {
       if (error.data?.code === 'UNAUTHORIZED') {
         disconnect();
-        setPairError('Your session expired. Pair again with a fresh controller code.');
+        setPairError('This pairing is no longer saved on the server. Scan a fresh QR code to pair again.');
         return;
       }
       setStatus('reconnecting');
     });
-    socket.on('device:list', (list) => {
-      setDevices(list);
-      setSelectedId((id) => list.some((device) => device.id === id)
-        ? id
-        : (list.find((device) => device.online) ?? list[0])?.id ?? null);
-    });
+    socket.on('device:list', setDevices);
     socket.on('playback:state', ({ deviceId, state }) => {
       setStates((previous) => ({
         ...previous, [deviceId]: state ? { ...state, receivedAt: performance.now() } : null,
@@ -64,24 +64,70 @@ export function useController() {
     };
   }, [token]);
 
-  async function pair(code) {
+  const pair = useCallback(async (code) => {
+    if (pairingInFlight.current) return;
+    pairingInFlight.current = true;
     setPairError('');
     setPairing(true);
+    setStatus('connecting');
     try {
       const credential = await pairController(code);
       rememberToken(credential);
-      setStatus('connecting');
       setToken(credential);
     } catch (error) {
       setPairError(error.message);
+      setStatus('disconnected');
     } finally {
+      pairingInFlight.current = false;
       setPairing(false);
     }
-  }
+  }, []);
+
+  useEffect(() => {
+    function pairFromScan(code) {
+      if (!code || connection.current?.connected || pairingInFlight.current) return;
+      setToken('');
+      pair(code);
+    }
+
+    pairFromScan(initialCode.current);
+    initialCode.current = '';
+    const onScan = () => pairFromScan(takePairingCode());
+    window.addEventListener('hashchange', onScan);
+    return () => window.removeEventListener('hashchange', onScan);
+  }, [pair]);
+
+  const registered = remembered
+    ? devices.find((device) => device.id === remembered.id)
+    : devices.find((device) => device.online) ?? devices[0];
+  const waiting = remembered && !registered ? { ...remembered, online: false } : null;
+  const selected = registered ?? waiting;
+  const selectedId = selected?.id;
+
+  const saveSelection = useCallback((device) => {
+    const { id, name, platform } = device;
+    rememberDevice(device);
+    setRemembered({ id, name, platform });
+  }, []);
+
+  useEffect(() => {
+    if (registered && (registered.id !== remembered?.id ||
+      registered.name !== remembered.name || registered.platform !== remembered.platform)) {
+      saveSelection(registered);
+    }
+  }, [registered, remembered, saveSelection]);
 
   function select(id) {
-    setSelectedId(id);
+    const device = devices.find((item) => item.id === id);
+    if (!device) return;
+    saveSelection(device);
     setCommandNotice(null);
+  }
+
+  function reconnect() {
+    const socket = connection.current;
+    if (!socket || socket.connected) return;
+    socket.disconnect().connect();
   }
 
   async function command(name, value) {
@@ -120,10 +166,10 @@ export function useController() {
     return reply;
   }
 
-  const selected = devices.find(({ id }) => id === selectedId);
   return {
-    paired: Boolean(token), status, devices, selected, media: states[selectedId],
+    paired: Boolean(token), status, devices: waiting ? [waiting, ...devices] : devices, selected,
+    media: status === 'connected' ? states[selectedId] : null,
     commandNotice: commandNotice?.deviceId === selectedId ? commandNotice : null,
-    pairing, pairError, pair, disconnect, select, command, searchRequest,
+    pairing, pairError, pair, disconnect, reconnect, select, command, searchRequest,
   };
 }

@@ -1,14 +1,14 @@
-import { randomBytes, randomInt, randomUUID, timingSafeEqual } from 'node:crypto';
+import { randomInt, timingSafeEqual } from 'node:crypto';
 import { createServer } from 'node:http';
-import { networkInterfaces } from 'node:os';
 import { createInterface } from 'node:readline';
 import { loadEnvFile } from 'node:process';
 import { fileURLToPath } from 'node:url';
 import express from 'express';
 import { Server } from 'socket.io';
+import { openPairings, pairingRoles } from './pairings.js';
+import { configuredControllerOrigin, localControllerOrigin, printPhoneQr } from './phone-pairing.js';
 import { parseCommand, parsePlayback, parseSearch, parseSearchResults, platformName } from './protocol.js';
 
-const roles = ['device', 'controller'];
 const fail = (code, error) => ({ ok: false, code, error });
 const ok = { ok: true };
 
@@ -58,7 +58,10 @@ function trustedOrigin(request) {
   }
 }
 
-export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {}, resetGraceMs = 20_000 } = {}) {
+export function createConnectServer({
+  pairingTtlMs = 300_000, pairingDirectory, onCode = () => {}, resetGraceMs = 20_000,
+} = {}) {
+  const sessions = openPairings(pairingDirectory);
   const app = express();
   app.disable('x-powered-by');
   const server = createServer(app);
@@ -76,7 +79,6 @@ export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {},
   });
 
   const pairing = new Map();
-  const sessions = new Map();
   const devices = new Map();
 
   function renewCode(role) {
@@ -89,7 +91,7 @@ export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {},
   }
 
   function renewCodes() {
-    for (const role of roles) renewCode(role);
+    for (const role of pairingRoles) renewCode(role);
   }
 
   app.get('/health', (_request, response) => response.json({ status: 'ok' }));
@@ -105,18 +107,22 @@ export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {},
     next();
   }, express.json({ limit: '2kb' }), (request, response) => {
     const { code, role } = request.body ?? {};
-    if (!roles.includes(role) || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
+    if (!pairingRoles.includes(role) || typeof code !== 'string' || !/^\d{6}$/.test(code)) {
       return response.status(400).json(fail('INVALID_INPUT', 'Enter a six-digit pairing code.'));
     }
     const entry = pairing.get(role);
     if (!entry || Date.now() >= entry.expires || !timingSafeEqual(Buffer.from(code), Buffer.from(entry.code))) {
-      return response.status(403).json(fail('PAIRING_CODE', 'This code is invalid, expired or already used. Check the server terminal.'));
+      const hint = role === 'controller' ? 'Scan a fresh QR code from the server terminal.' : 'Check the server terminal.';
+      return response.status(403).json(fail('PAIRING_CODE', 'This code is invalid, expired or already used. ' + hint));
     }
-    if (sessions.size >= 128) {
-      return response.status(503).json(fail('SESSION_LIMIT', 'The local server has reached its session limit.'));
+    let token;
+    try {
+      token = sessions.issue(role);
+    } catch (error) {
+      console.error('Could not save a pairing:', error.message);
+      return response.status(503).json(fail('PAIRING_STORAGE', 'The server could not save this pairing. Try the same code again after checking the server terminal.'));
     }
-    const token = randomBytes(32).toString('hex');
-    sessions.set(token, { id: randomUUID(), role });
+    if (!token) return response.status(503).json(fail('SESSION_LIMIT', 'The local server has reached its session limit.'));
     renewCode(role);
     response.json({ ...ok, token });
   });
@@ -138,8 +144,7 @@ export function createConnectServer({ pairingTtlMs = 300_000, onCode = () => {},
   });
 
   io.use((socket, next) => {
-    const token = socket.handshake.auth?.token;
-    const session = typeof token === 'string' && /^[a-f0-9]{64}$/.test(token) && sessions.get(token);
+    const session = sessions.authenticate(socket.handshake.auth?.token);
     if (!session) {
       const error = new Error('Pair with this server to continue.');
       error.data = { code: 'UNAUTHORIZED' };
@@ -326,22 +331,34 @@ if (process.argv[1] && fileURLToPath(import.meta.url) === process.argv[1]) {
     throw new Error('PAIRING_TTL_SECONDS must be an integer between 30 and 900.');
   }
 
+  const configuredOrigin = configuredControllerOrigin(process.env.CONTROLLER_URL);
+  const startupCodes = new Map();
+  let phoneOrigin;
+
+  function showCode(role, code) {
+    const label = role === 'device' ? 'Chrome extension' : 'Web controller';
+    if (role === 'controller' && phoneOrigin) printPhoneQr(phoneOrigin, code, ttl);
+    console.log(`${label} pairing code: ${code} (one use, ${ttl}s)`);
+  }
+
   const { server, renewCodes } = createConnectServer({
     pairingTtlMs: ttl * 1000,
+    pairingDirectory: process.env.PAIRING_DIRECTORY || fileURLToPath(new URL('./.data/pairings/', import.meta.url)),
     onCode(role, code) {
-      const label = role === 'device' ? 'Chrome extension' : 'Web controller';
-      console.log(`${label} pairing code: ${code} (one use, ${ttl}s)`);
+      if (phoneOrigin === undefined) startupCodes.set(role, code);
+      else showCode(role, code);
     },
   });
 
   server.listen(port, host, () => {
-    console.log(`YT Connect is listening on http://${host}:${port}`);
-    if (host === '0.0.0.0') {
-      for (const info of Object.values(networkInterfaces()).flat()) {
-        if (info.family === 'IPv4' && !info.internal) console.log(`Open on Wi-Fi: http://${info.address}:${port}`);
-      }
-    }
-    console.log('Type p and press Enter to generate fresh pairing codes.');
+    const boundPort = server.address().port;
+    const controllerPort = process.argv.includes('--vite') ? 5173 : boundPort;
+    phoneOrigin = configuredOrigin || localControllerOrigin(host, controllerPort);
+    console.log(`YT Connect is listening on ${host}:${boundPort}`);
+    if (!phoneOrigin) console.log('Set CONTROLLER_URL to a phone-accessible address to print a phone QR code.');
+    for (const [role, code] of startupCodes) showCode(role, code);
+    startupCodes.clear();
+    console.log('Type p and press Enter to generate a fresh QR code and extension pairing code.');
   });
 
   if (process.stdin.isTTY || !process.stdin.isPaused()) {

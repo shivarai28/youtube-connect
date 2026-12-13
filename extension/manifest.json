@@ -2,7 +2,7 @@
   "manifest_version": 3,
   "name": "YT Connect",
   "description": "Control YouTube playback on this browser from another device over Wi-Fi.",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "minimum_chrome_version": "120",
   "permissions": ["storage", "alarms", "scripting"],
   "host_permissions": ["https://www.youtube.com/*", "https://music.youtube.com/*"],
